@@ -2,37 +2,42 @@ import type { EngineInterface as Engine, PluginOptions, Register } from 'claude-
 
 type Level = 'low' | 'medium' | 'high' | 'xhigh' | 'max'
 type Direction = 'up' | 'down'
-type ModelEntry = { id: string; prefix: string; name: string; option: string; effort: boolean }
+type ModelEntry = { id: string; prefix: string; name: string }
 
 const ORDER: readonly Level[] = ['low', 'medium', 'high', 'xhigh', 'max']
 const MODELS: readonly ModelEntry[] = [
-  { id: 'claude-haiku-5-5', prefix: 'claude-haiku-5-5', name: 'Haiku 5.5', option: 'haiku', effort: true },
-  { id: 'claude-sonnet-5-6', prefix: 'claude-sonnet-5-6', name: 'Sonnet 5.6', option: 'sonnet', effort: true },
-  { id: 'claude-opus-5-6', prefix: 'claude-opus-5-6', name: 'Opus 5.6', option: 'opus', effort: true },
-  { id: 'claude-fable-5-2', prefix: 'claude-fable-5-2', name: 'Fable 5.2', option: 'fable', effort: true },
+  { id: 'haiku', prefix: 'claude-haiku-', name: 'Haiku' },
+  { id: 'sonnet', prefix: 'claude-sonnet-', name: 'Sonnet' },
+  { id: 'opus', prefix: 'claude-opus-', name: 'Opus' },
+  { id: 'fable', prefix: 'claude-fable-', name: 'Fable' },
 ]
 const FALLBACK: Level = 'high'
 const SAVED_LEVELS = 'savedPicks'
 const SAVED_MODEL = 'savedModel'
+const SAVED_VERSIONS = 'savedVersions'
 
 const pickRef = { plugin: 'model-effort-shortcuts', key: 'pick' } as const
 const engineRef = { plugin: 'model-effort-shortcuts', key: 'engine' } as const
 const modelPickRef = { plugin: 'model-effort-shortcuts', key: 'modelPick' } as const
 const engineModelRef = { plugin: 'model-effort-shortcuts', key: 'engineModel' } as const
+const versionsRef = { plugin: 'model-effort-shortcuts', key: 'versions' } as const
 const footerRef = { plugin: 'model-effort-shortcuts', key: 'footer' } as const
 
 const isLevel = (value: unknown): value is Level => typeof value === 'string' && (ORDER as readonly string[]).includes(value)
 const entryFor = (model: string) => MODELS.find(entry => model === entry.id || model.startsWith(entry.prefix))
+const keyFor = (model: string) => entryFor(model)?.id ?? model
 const sameModel = (a: string, b: string) => a === b || (entryFor(a) !== undefined && entryFor(a) === entryFor(b))
 
 export const register: Register = (on, options) => {
   on('session.start', async ($, e, next) => {
     const result = await next(e)
     await $.state.set(pickRef, await loadSavedLevels($))
+    await $.state.set(versionsRef, await loadSavedVersions($))
     await $.state.set(engineModelRef, await $.session.model())
     const saved = await $.store.get(SAVED_MODEL)
-    if (typeof saved === 'string' && entryFor(saved) && allowedModels(options).some(entry => sameModel(entry.id, saved))) {
-      await $.state.set(modelPickRef, saved)
+    const savedEntry = typeof saved === 'string' ? entryFor(saved) : undefined
+    if (savedEntry && allowedModels(options).includes(savedEntry)) {
+      await $.state.set(modelPickRef, savedEntry.id)
     }
     await refreshFooter($)
     return result
@@ -43,12 +48,14 @@ export const register: Register = (on, options) => {
     await followEngineModel($)
     if (isLevel(e.effort)) await followEngineLevel($, e.model, e.effort)
     const target = (await $.state.get(modelPickRef)).value ?? e.model
-    const supportsEffort = entryFor(target)?.effort ?? isLevel(e.effort)
+    const supportsEffort = target !== e.model || isLevel(e.effort)
     const level = supportsEffort ? await currentLevel($, target) : undefined
     await refreshFooter($)
     if (target === e.model && level === e.effort) return yield* next(e)
     const { effort: _engineEffort, ...rest } = e
-    return yield* next(level === undefined ? { ...rest, model: target } : { ...rest, model: target, effort: level })
+    const result = yield* next(level === undefined ? { ...rest, model: target } : { ...rest, model: target, effort: level })
+    if (target !== e.model) await rememberVersion($, target, result?.usage?.model)
+    return result
   })
 
   on('command.run', { command: 'effort' }, async ($, e, next) => {
@@ -104,7 +111,7 @@ function levelRange(options: PluginOptions): Level[] {
 }
 
 function allowedModels(options: PluginOptions): ModelEntry[] {
-  return MODELS.filter(entry => options[entry.option] !== false)
+  return MODELS.filter(entry => options[entry.id] !== false)
 }
 
 function stepThrough<T>(all: readonly T[], allowed: readonly T[], rank: number, direction: Direction): T | undefined {
@@ -116,12 +123,11 @@ function stepThrough<T>(all: readonly T[], allowed: readonly T[], rank: number, 
 
 async function shiftLevel($: Engine, options: PluginOptions, direction: Direction) {
   const model = await activeModel($)
-  if (entryFor(model)?.effort === false) return
   const target = stepThrough(ORDER, levelRange(options), ORDER.indexOf(await currentLevel($, model)), direction)
   if (target === undefined) return
   const picks = (await $.state.get(pickRef)).value ?? {}
-  await $.state.set(pickRef, { ...picks, [model]: target })
-  await $.store.set(SAVED_LEVELS, { ...(await loadSavedLevels($)), [model]: target })
+  await $.state.set(pickRef, { ...picks, [keyFor(model)]: target })
+  await $.store.set(SAVED_LEVELS, { ...(await loadSavedLevels($)), [keyFor(model)]: target })
   $.ui.log(`Set to ${await refreshFooter($)}`)
 }
 
@@ -144,13 +150,13 @@ async function activeModel($: Engine): Promise<string> {
 }
 
 async function currentLevel($: Engine, model: string): Promise<Level> {
-  const pick = (await $.state.get(pickRef)).value?.[model]
+  const pick = (await $.state.get(pickRef)).value?.[keyFor(model)]
   if (isLevel(pick)) return pick
-  const engine = (await $.state.get(engineRef)).value?.[model]
+  const engine = (await $.state.get(engineRef)).value?.[keyFor(model)]
   if (isLevel(engine)) return engine
   const settings = await $.settings.read()
   const perModel = settings.modelSettings as Record<string, { effortLevel?: unknown } | undefined> | undefined
-  const configured = perModel?.[model]?.effortLevel ?? settings.effortLevel
+  const configured = perModel?.[await fullName($, model)]?.effortLevel ?? settings.effortLevel
   return isLevel(configured) ? configured : FALLBACK
 }
 
@@ -164,9 +170,9 @@ async function followEngineModel($: Engine) {
 
 async function followEngineLevel($: Engine, model: string, level: Level) {
   const engine = (await $.state.get(engineRef)).value ?? {}
-  const previous = engine[model]
+  const previous = engine[keyFor(model)]
   if (previous === level) return
-  await $.state.set(engineRef, { ...engine, [model]: level })
+  await $.state.set(engineRef, { ...engine, [keyFor(model)]: level })
   if (previous !== undefined) await clearLevelPick($, model)
 }
 
@@ -176,23 +182,50 @@ async function clearModelPick($: Engine) {
 }
 
 async function clearLevelPick($: Engine, model: string) {
-  const { [model]: _live, ...picks } = (await $.state.get(pickRef)).value ?? {}
+  const { [keyFor(model)]: _live, ...picks } = (await $.state.get(pickRef)).value ?? {}
   await $.state.set(pickRef, picks)
-  const { [model]: _saved, ...saved } = await loadSavedLevels($)
+  const { [keyFor(model)]: _saved, ...saved } = await loadSavedLevels($)
   await $.store.set(SAVED_LEVELS, saved)
 }
 
 async function loadSavedLevels($: Engine): Promise<Record<string, Level>> {
   const raw = await $.store.get(SAVED_LEVELS)
   if (!raw || typeof raw !== 'object') return {}
-  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, Level] => isLevel(entry[1])))
+  const levels = Object.entries(raw).filter((entry): entry is [string, Level] => isLevel(entry[1]))
+  return Object.fromEntries(levels.map(([model, level]) => [keyFor(model), level]))
+}
+
+async function loadSavedVersions($: Engine): Promise<Record<string, string>> {
+  const raw = await $.store.get(SAVED_VERSIONS)
+  if (!raw || typeof raw !== 'object') return {}
+  return Object.fromEntries(Object.entries(raw).filter((entry): entry is [string, string] => typeof entry[1] === 'string'))
+}
+
+async function rememberVersion($: Engine, target: string, answeredBy: unknown) {
+  const entry = entryFor(target)
+  if (typeof answeredBy !== 'string' || entry === undefined || entry.id !== target || entryFor(answeredBy) !== entry) return
+  const versions = (await $.state.get(versionsRef)).value ?? {}
+  if (versions[entry.id] === answeredBy) return
+  await $.state.set(versionsRef, { ...versions, [entry.id]: answeredBy })
+  await $.store.set(SAVED_VERSIONS, { ...(await loadSavedVersions($)), [entry.id]: answeredBy })
+  await refreshFooter($)
+}
+
+async function fullName($: Engine, model: string): Promise<string> {
+  return (await $.state.get(versionsRef)).value?.[model] ?? model
+}
+
+function displayName(model: string): string {
+  const entry = entryFor(model)
+  if (entry === undefined) return model
+  const version = model.startsWith(entry.prefix) ? /^(\d+)(?:-(\d{1,2})(?!\d))?/.exec(model.slice(entry.prefix.length)) : null
+  if (version === null) return entry.name
+  return `${entry.name} ${version[2] === undefined ? version[1] : `${version[1]}.${version[2]}`}`
 }
 
 async function refreshFooter($: Engine) {
   const model = await activeModel($)
-  const entry = entryFor(model)
-  const name = entry?.name ?? model
-  const text = entry?.effort === false ? name : `${name} · effort: ${await currentLevel($, model)}`
+  const text = `${displayName(await fullName($, model))} · effort: ${await currentLevel($, model)}`
   if ((await $.state.get(footerRef)).value !== text) await $.state.set(footerRef, text)
   return text
 }
