@@ -43,14 +43,14 @@
     },
     "sonnet": {
       "type": "boolean",
-      "title": "Model shortcut: include Sonnet 5.5",
-      "description": "The model shortcuts cycle through Sonnet 5.5.",
+      "title": "Model shortcut: include Sonnet 5.6",
+      "description": "The model shortcuts cycle through Sonnet 5.6.",
       "default": true
     },
     "opus": {
       "type": "boolean",
-      "title": "Model shortcut: include Opus 5.5",
-      "description": "The model shortcuts cycle through Opus 5.5.",
+      "title": "Model shortcut: include Opus 5.6",
+      "description": "The model shortcuts cycle through Opus 5.6.",
       "default": true
     },
     "fable": {
