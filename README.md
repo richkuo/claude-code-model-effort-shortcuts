@@ -9,11 +9,13 @@ A Claude Code plugin that changes the reasoning effort level and the model from 
 |---|---|---|
 | Effort up: low, medium, high, xhigh, then back to low | Cmd+E or Option+E | Alt+E |
 | Effort down, wrapping from low to xhigh | Cmd+Shift+E or Option+Shift+E | Alt+Shift+E |
-| Next model: Haiku 5.5, Sonnet 5.6, Opus 5.6, Fable 5.2, then back to Haiku 5.5 | Cmd+P or Option+P | Alt+P |
+| Next model: Haiku, Sonnet, Opus, Fable, then back to Haiku | Cmd+P or Option+P | Alt+P |
 | Previous model | Option+Shift+P | Alt+Shift+P |
 
 - The footer shows the model and level that the next request uses, for example `Sonnet 5.6 · effort: high`.
 - Each key press adds a dim line to the transcript, for example `Set to Sonnet 5.6 · effort: high`. The model does not read it.
+- Each model shortcut selects the latest version that your Claude Code release supports. Update Claude Code to get new versions.
+- The footer shows the version after the model's first response. Until then, it shows the name only, for example `Opus`, or the version from the last response.
 - The plugin saves your last model and your effort pick for each model. New sessions start with them.
 
 ## Requirements
@@ -88,14 +90,14 @@ To use the Cmd keys too, map them in the terminal as the Ghostty lines do.
 Run `/config` to change these settings:
 
 - **Effort shortcut: lowest level** and **Effort shortcut: highest level**. The effort shortcuts cycle only through the levels between them. The default range is low to xhigh. Set the highest level to max to include max.
-- **Model shortcut: include Haiku 5.5**, **Sonnet 5.6**, **Opus 5.6**, and **Fable 5.2**. The model shortcuts cycle only through the models that are on. All four are on by default.
+- **Model shortcut: include Haiku**, **Sonnet**, **Opus**, and **Fable**. The model shortcuts cycle only through the models that are on. All four are on by default.
 
 ## How it works
 
 - Before each main-thread request, the plugin replaces the request's model with your model pick, and the request's effort with your effort pick for that model.
 - If Claude Code's own level for a model changes during the session, the plugin removes your effort pick for that model and follows Claude Code. This includes `/effort <level>` and the model picker.
 - If Claude Code's own model changes during the session, the plugin removes your model pick and follows Claude Code. This includes `/model <name>` and the model picker.
-- When the model shortcut reaches Claude Code's own model, the plugin removes the model pick.
+- When the model shortcut reaches the family of Claude Code's own model, the plugin removes the model pick. Requests then use Claude Code's own version, which can be older than the latest.
 - Each terminal keeps its own picks.
 
 ## Limits

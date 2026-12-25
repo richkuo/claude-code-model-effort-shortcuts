@@ -37,26 +37,26 @@
     },
     "haiku": {
       "type": "boolean",
-      "title": "Model shortcut: include Haiku 5.5",
-      "description": "The model shortcuts cycle through Haiku 5.5.",
+      "title": "Model shortcut: include Haiku",
+      "description": "The model shortcuts cycle through the latest Haiku model.",
       "default": true
     },
     "sonnet": {
       "type": "boolean",
-      "title": "Model shortcut: include Sonnet 5.6",
-      "description": "The model shortcuts cycle through Sonnet 5.6.",
+      "title": "Model shortcut: include Sonnet",
+      "description": "The model shortcuts cycle through the latest Sonnet model.",
       "default": true
     },
     "opus": {
       "type": "boolean",
-      "title": "Model shortcut: include Opus 5.6",
-      "description": "The model shortcuts cycle through Opus 5.6.",
+      "title": "Model shortcut: include Opus",
+      "description": "The model shortcuts cycle through the latest Opus model.",
       "default": true
     },
     "fable": {
       "type": "boolean",
-      "title": "Model shortcut: include Fable 5.2",
-      "description": "The model shortcuts cycle through Fable 5.2.",
+      "title": "Model shortcut: include Fable",
+      "description": "The model shortcuts cycle through the latest Fable model.",
       "default": true
     }
   }

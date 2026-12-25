@@ -5,6 +5,7 @@ declare module 'claude-code' {
       engine: Record<string, 'low' | 'medium' | 'high' | 'xhigh' | 'max'>
       modelPick: string | null
       engineModel: string | null
+      versions: Record<string, string>
       footer: string | null
     }
   }
